@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>galeed@quantum-box:~$ TUI Portfolio</title>
+<style>
+/* ============ RESET & BASE ============ */
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --green:#00ff9c;
+  --green-dim:#0a8f5c;
+  --amber:#ffb000;
+  --red:#ff3b3b;
+  --bg:#050805;
+  --panel:#0a140a;
+}
+html,body{height:100%;overflow:hidden}
+body{
+  background:#000;
+  color:var(--green);
+  font-family:'JetBrains Mono','Fira Code','Courier New',monospace;
+  font-size:14px;
+  display:flex;align-items:center;justify-content:center;
+  user-select:none;
+}
+
+/* ============ CRT CONTAINER ============ */
+#crt{
+  position:relative;
+  width:98vw;height:96vh;
+  background:radial-gradient(ellipse at center,#0a140a 0%,#020402 100%);
+  border-radius:14px;
+  box-shadow:0 0 60px rgba(0,255,156,.18),inset 0 0 100px rgba(0,0,0,.95);
+  overflow:hidden;
+  padding:20px;
+}
+#crt::before{ /* scanlines */
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:9000;
+  background:repeating-linear-gradient(to bottom,
+    rgba(0,0,0,0) 0px,rgba(0,0,0,0) 2px,
+    rgba(0,0,0,.22) 3px,rgba(0,0,0,0) 4px);
+  animation:flicker .15s infinite;
+}
+#crt::after{ /* vignette */
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:9001;
+  background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(0,0,0,.75) 100%);
+}
+@keyframes flicker{0%{opacity:.95}50%{opacity:1}100%{opacity:.97}}
+
+/* ============ TERMINAL SCREEN ============ */
+#screen{
+  position:relative;z-index:1;
+  height:100%;overflow-y:auto;
+  white-space:pre-wrap;line-height:1.45;
+  text-shadow:0 0 6px var(--green);
+  scrollbar-width:thin;scrollbar-color:var(--green-dim) transparent;
+  padding-right:8px;
+}
+#screen::-webkit-scrollbar{width:6px}
+#screen::-webkit-scrollbar-thumb{background:var(--green-dim);border-radius:3px}
+
+.prompt-line{display:flex;align-items:center}
+.prompt{color:#7dffb0;flex-shrink:0}
+#cmd{
+  background:transparent;border:none;outline:none;
+  color:var(--green);font-family:inherit;font-size:inherit;
+  flex:1;text-shadow:0 0 6px var(--green);caret-color:var(--green);
+}
+.prompt-user{color:var(--green);font-weight:bold}
+.prompt-path{color:var(--amber)}
+.prompt-branch{color:#7dffb0}
+
+/* ============ WINDOWS ============ */
+.window{
+  position:absolute;
+  background:rgba(5,12,5,.96);
+  border:1px solid var(--green-dim);
+  border-radius:6px;
+  box-shadow:0 0 24px rgba(0,255,156,.25),0 8px 24px rgba(0,0,0,.8);
+  z-index:100;
+  min-width:260px;
+  backdrop-filter:blur(2px);
+}
+.window.hidden{display:none}
+.window.focused{border-color:var(--green);box-shadow:0 0 32px rgba(0,255,156,.5)}
+.window-title{
+  display:flex;align-items:center;gap:8px;
+  padding:6px 10px;
+  background:linear-gradient(90deg,rgba(0,255,156,.12),rgba(0,255,156,.02));
+  border-bottom:1px solid var(--green-dim);
+  cursor:move;
+  font-size:12px;
+  color:var(--green);
+  text-shadow:0 0 4px var(--green);
+}
+.window-title .icon{color:var(--amber)}
+.window-btns{margin-left:auto;display:flex;gap:6px}
+.window-btns span{
+  display:inline-block;width:14px;height:14px;line-height:12px;text-align:center;
+  border:1px solid var(--green-dim);border-radius:2px;font-size:10px;
+  cursor:pointer;color:var(--green-dim);
+}
+.window-btns span:hover{color:var(--green);border-color:var(--green)}
+.window-btns .close:hover{color:var(--red);border-color:var(--red)}
+.window-body{padding:10px;overflow:auto;max-height:60vh}
+
+/* ============ RADIO CASSETTE ============ */
+.cassette{
+  position:relative;width:260px;height:160px;margin:8px auto;
+  background:linear-gradient(180deg,#1a1f1a,#0c0f0c);
+  border:2px solid var(--green-dim);border-radius:8px;
+  box-shadow:inset 0 0 20px rgba(0,0,0,.8);
+}
+.cassette-label{
+  position:absolute;top:10px;left:50%;transform:translateX(-50%);
+  width:180px;height:60px;background:rgba(0,255,156,.08);
+  border:1px solid var(--green-dim);border-radius:3px;
+  padding:4px 6px;font-size:9px;color:var(--green);overflow:hidden;
+}
+.cassette-label .title{color:var(--amber);font-weight:bold;font-size:10px}
+.reel{
+  position:absolute;top:50%;transform:translateY(-50%);
+  width:44px;height:44px;border-radius:50%;
+  border:2px solid var(--green);background:rgba(0,255,156,.05);
+  display:flex;align-items:center;justify-content:center;
+}
+.reel.left{left:18px}
+.reel.right{right:18px}
+.reel::after{
+  content:"";position:absolute;width:12px;height:12px;border-radius:50%;
+  background:var(--green-dim);
+}
+.reel.spin{animation:spin 2s linear infinite}
+@keyframes spin{to{transform:translateY(-50%) rotate(360deg)}}
+.cassette-window{
+  position:absolute;bottom:12px;left:50%;transform:translateX(-50%);
+  width:120px;height:36px;background:#000;border:1px solid var(--green-dim);
+  border-radius:3px;display:flex;align-items:center;justify-content:center;
+  font-size:10px;color:var(--amber);overflow:hidden;
+}
+.tape-bar{
+  position:absolute;height:2px;background:var(--green);
+  box-shadow:0 0 6px var(--green);animation:tape 1.5s linear infinite;
+}
+@keyframes tape{0%{opacity:0;width:0}50%{opacity:1;width:80%}100%{opacity:0;width:0}}
+
+/* Radio controls */
+.radio-controls{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.radio-controls button{
+  background:transparent;border:1px solid var(--green-dim);color:var(--green);
+  padding:4px 10px;border-radius:3px;cursor:pointer;font-family:inherit;font-size:11px;
+  transition:.15s;
+}
+.radio-controls button:hover{border-color:var(--green);box-shadow:0 0 8px rgba(0,255,156,.5)}
+.radio-controls button.active{background:rgba(0,255,156,.15);border-color:var(--green)}
+.radio-controls select,.radio-controls input[type=file]{
+  background:#0a140a;border:1px solid var(--green-dim);color:var(--green);
+  font-family:inherit;font-size:11px;padding:3px 6px;border-radius:3px;
+}
+.radio-controls input[type=range]{width:80px;accent-color:var(--green)}
+
+/* ============ GAMES ============ */
+#game-canvas{
+  display:block;background:#020402;border:1px solid var(--green-dim);
+  box-shadow:inset 0 0 20px rgba(0,255,156,.1);
+  margin:0 auto;
+}
+.game-info{
+  display:flex;justify-content:space-between;font-size:11px;
+  color:var(--amber);margin-bottom:6px;padding:0 4px;
+}
+.game-2048{
+  display:grid;grid-template-columns:repeat(4,56px);gap:6px;
+  margin:8px auto;width:max-content;
+}
+.cell{
+  width:56px;height:56px;background:rgba(0,255,156,.05);
+  border:1px solid var(--green-dim);border-radius:4px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:18px;font-weight:bold;color:var(--green);
+  transition:.12s;
+}
+.cell[data-v="2"]{background:rgba(0,255,156,.08)}
+.cell[data-v="4"]{background:rgba(0,255,156,.15)}
+.cell[data-v="8"]{background:rgba(0,255,156,.25)}
+.cell[data-v="16"]{background:rgba(0,255,156,.35)}
+.cell[data-v="32"]{background:rgba(255,176,0,.25)}
+.cell[data-v="64"]{background:rgba(255,176,0,.35)}
+.cell[data-v="128"]{background:rgba(255,176,0,.5);color:#000}
+.cell[data-v="256"]{background:rgba(255,176,0,.65);color:#000}
+.cell[data-v="512"]{background:rgba(255,176,0,.8);color:#000}
+.cell[data-v="1024"]{background:rgba(255,176,0,.95);color:#000}
+.cell[data-v="2048"]{background:var(--green);color:#000;box-shadow:0 0 20px var(--green)}
+
+/* ============ STATUS BAR ============ */
+#statusbar{
+  position:absolute;bottom:0;left:0;right:0;z-index:8000;
+  display:flex;gap:16px;padding:4px 12px;
+  background:rgba(0,255,156,.08);border-top:1px solid var(--green-dim);
+  font-size:11px;color:var(--green);text-shadow:0 0 4px var(--green);
+}
+#statusbar .spacer{flex:1}
+#statusbar .item{cursor:pointer}
+#statusbar .item:hover{color:var(--amber)}
+
+/* ============ BOOT ============ */
+#boot{
+  position:absolute;inset:0;z-index:8500;background:#000;
+  padding:20px;font-size:13px;line-height:1.5;overflow:hidden;
+  white-space:pre-wrap;text-shadow:0 0 6px var(--green);
+}
+#boot.hidden{display:none}
+
+/* ============ MISC ============ */
+.ascii-art{color:var(--amber);text-shadow:0 0 8px var(--amber);font-size:11px;line-height:1.1}
+.bar-filled{color:var(--green)}
+.bar-empty{color:var(--green-dim)}
+.link{color:var(--amber);text-decoration:underline;cursor:pointer}
+.link:hover{color:#fff}
+.tag{display:inline-block;padding:1px 6px;border:1px solid var(--green-dim);
+  border-radius:3px;font-size:10px;margin:2px;color:var(--green-dim)}
+.tag:hover{border-color:var(--green);color:var(--green)}
+.error{color:var(--red)}
+.success{color:var(--green)}
+.warn{color:var(--amber)}
+</style>
+</head>
+<body>
+
+<div id="crt">
+  <!-- BOOT SCREEN -->
+  <div id="boot"></div>
+
+  <!-- TERMINAL -->
+  <div id="screen">
+    <div id="output"></div>
+    <div class="prompt-line" id="promptLine">
+      <span class="prompt">
+        <span class="prompt-user">guest@quantum-box</span>:<span class="prompt-path">~</span>$&nbsp;
+      </span>
+      <input id="cmd" autofocus autocomplete="off" spellcheck="false">
+    </div>
+  </div>
+
+  <!-- STATUS BAR -->
+  <div id="statusbar">
+    <span class="item" data-cmd="radio">📻 radio</span>
+    <span class="item" data-cmd="gui">🪟 gui</span>
+    <span class="item" data-cmd="sound">🔊 sound</span>
+    <span class="item" data-cmd="help">? help</span>
+    <span class="spacer"></span>
+    <span id="clock">--:--:--</span>
+    <span class="item" data-cmd="github">🐙 github</span>
+  </div>
+</div>
+
+<script>
+/* =====================================================================
+   DATA.JS — TU INFORMACIÓN REAL
+   ===================================================================== */
+const DATA = {
+  name: "Galeedx galeed",
+  handle: "galeed",
+  bio: "meh…",
+  location: "23:10 — same time",
+  links: {
+    github: "https://github.com/galeed",
+    linktree: "https://linktr.ee/joelbalamb",
+    orcid: "https://orcid.org/0009-0001-4936-058X"
+  },
+  skills: [
+    { name: "JavaScript",   yrs: 5, pct: 92, level: "EXPERT" },
+    { name: "TypeScript",   yrs: 3, pct: 85, level: "ADVANCED" },
+    { name: "Astro",        yrs: 2, pct: 88, level: "ADVANCED" },
+    { name: "Python",       yrs: 4, pct: 82, level: "PRO" },
+    { name: "Shell / Bash", yrs: 4, pct: 80, level: "PRO" },
+    { name: "Vue",          yrs: 2, pct: 75, level: "INTERMEDIATE" },
+    { name: "HTML5 / CSS3", yrs: 5, pct: 90, level: "EXPERT" },
+    { name: "Web Audio API",yrs: 2, pct: 78, level: "INTERMEDIATE" },
+    { name: "Git / GitHub Actions", yrs: 4, pct: 88, level: "PRO" }
+  ],
+  projects: [
+    { name: "Meow Audio App PC",  lang: "JavaScript", url: "https://github.com/galeed/Meow-Audio-App-PC", desc: "Reproductor de audio para PC." },
+    { name: "BETA Meow Audio Android", lang: "JavaScript", url: "https://github.com/galeed/BETA-Meow-Audio-Android", desc: "Versión Android del reproductor." },
+    { name: "meow-tune-app",      lang: "JavaScript", url: "https://github.com/galeed/meow-tune-app", desc: "App de afinación / tuning." },
+    { name: "Meow-TAG-App",       lang: "JavaScript", url: "https://github.com/galeed/Meow-TAG-App", desc: "Editor de etiquetas de audio." },
+    { name: "Spectrogram",        lang: "JavaScript", url: "https://github.com/galeed/Spectrogram", desc: "Visualizador de espectrograma." },
+    { name: "meow-terminal",      lang: "JavaScript", url: "https://github.com/galeed/meow-terminal", desc: "Terminal TUI." },
+    { name: "BETA-Meow-DAW-plus", lang: "JavaScript", url: "https://github.com/galeed/BETA-Meow-DAW-plus", desc: "DAW en el navegador." },
+    { name: "Appgrok1",           lang: "JavaScript", url: "https://github.com/galeed/Appgrok1", desc: "App experimental con Grok." },
+    { name: "meow-stems-app",     lang: "JavaScript", url: "https://github.com/galeed/meow-stems-app", desc: "Separador de stems." },
+    { name: "meow-generador",     lang: "JavaScript", url: "https://github.com/galeed/meow-generador", desc: "Generador de audio." }
+  ],
+  stats: {
+    contributions: "2,227 en el último año",
+    repos: 26,
+    since: 2024
+  },
+  system: {
+    os: "Arch Linux x86_64 / macOS Darwin",
+    kernel: "6.10.8-zen1-1-zen",
+    shell: "zsh 5.9",
+    wm: "i3-gaps / yabai",
+    editor: "Neovim (NVChad) / VS Code",
+    cpu: "Apple M3 Max (16 cores)",
+    memory: "24.5GiB / 64.0GiB"
+  }
+};
+
+/* =====================================================================
+   AUDIO ENGINE — teclado sintetizado + música de fondo + radio
+   ===================================================================== */
+const AudioEngine = {
+  ctx: null,
+  soundOn: true,
+  musicOn: false,
+  musicNode: null,
+  radioEl: null,
+  radioPlaying: false,
+  radioStream: "https://stream.zeno.fm/0r0xa792kwzuv", // lofi stream libre
+
+  init() {
+    if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (this.ctx.state === "suspended") this.ctx.resume();
+  },
+
+  // Tecla sintetizada (oscilador square)
+  keySound() {
+    if (!this.soundOn) return;
+    this.init();
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = "square";
+    o.frequency.value = 600 + Math.random() * 300;
+    g.gain.setValueAtTime(0.03, this.ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + 0.06);
+    o.connect(g).connect(this.ctx.destination);
+    o.start();
+    o.stop(this.ctx.currentTime + 0.07);
+  },
+
+  // Música de fondo (drone ambiental)
+  toggleMusic() {
+    this.init();
+    if (this.musicOn) {
+      if (this.musicNode) {
+        try { this.musicNode.osc.stop(); this.musicNode.gain.disconnect(); } catch(e){}
+        this.musicNode = null;
+      }
+      this.musicOn = false;
+      return false;
+    }
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = 110; // A2
+    gain.gain.value = 0.04;
+    lfo.frequency.value = 0.15;
+    lfoGain.gain.value = 0.02;
+    lfo.connect(lfoGain).connect(gain.gain);
+    osc.connect(gain).connect(this.ctx.destination);
+    osc.start(); lfo.start();
+    this.musicNode = { osc, gain, lfo };
+    this.musicOn = true;
+    return true;
+  },
+
+  // Radio: crea <audio> persistente
+  getRadio() {
+    if (!this.radioEl) {
+      this.radioEl = new Audio();
+      this.radioEl.crossOrigin = "anonymous";
+      this.radioEl.preload = "none";
+      this.radioEl.addEventListener("play", () => { this.radioPlaying = true; });
+      this.radioEl.addEventListener("pause", () => { this.radioPlaying = false; });
+      this.radioEl.addEventListener("error", () => {
+        Terminal.println("[radio] Error al cargar el stream. Prueba con un archivo local.", "error");
+      });
+    }
+    return this.radioEl;
+  },
+
+  playRadio(src) {
+    const r = this.getRadio();
+    if (src) r.src = src;
+    r.play().catch(() => {
+      Terminal.println("[radio] No se pudo reproducir (¿autoplay bloqueado?). Pulsa ▶ de nuevo.", "warn");
+    });
+  },
+
+  pauseRadio() { this.getRadio().pause(); },
+
+  setRadioVolume(v) { this.getRadio().volume = v; }
+};
+
+/* =====================================================================
+   WINDOW MANAGER — multi-ventana arrastrable
+   ===================================================================== */
+const WindowManager = {
+  zIndex: 100,
+  windows: {},
+  open(id, title, bodyHTML, w = 320, h = 260) {
+    if (this.windows[id]) {
+      this.windows[id].classList.remove("hidden");
+      this.focus(id);
+      return this.windows[id];
+    }
+    const win = document.createElement("div");
+    win.className = "window focused";
+    win.id = "win-" + id;
+    win.style.width = w + "px";
+    win.style.left = (80 + Object.keys(this.windows).length * 30) + "px";
+    win.style.top  = (80 + Object.keys(this.windows).length * 20) + "px";
+    win.innerHTML = `
+      <div class="window-title">
+        <span class="icon">▣</span>
+        <span>${title}</span>
+        <span class="window-btns">
+          <span class="min" title="minimizar">_</span>
+          <span class="close" title="cerrar">✕</span>
+        </span>
+      </div>
+      <div class="window-body">${bodyHTML}</div>
+    `;
+    document.getElementById("crt").appendChild(win);
+    this.windows[id] = win;
+    this.makeDraggable(win);
+    this.focus(id);
+
+    win.querySelector(".close").onclick = (e) => {
+      e.stopPropagation();
+      win.classList.add("hidden");
+    };
+    win.querySelector(".min").onclick = (e) => {
+      e.stopPropagation();
+      win.querySelector(".window-body").style.display =
+        win.querySelector(".window-body").style.display === "none" ? "" : "none";
+    };
+    win.addEventListener("mousedown", () => this.focus(id));
+    return win;
+  },
+
+  focus(id) {
+    Object.values(this.windows).forEach(w => w.classList.remove("focused"));
+    const w = this.windows[id];
+    if (!w) return;
+    w.style.zIndex = ++this.zIndex;
+    w.classList.add("focused");
+  },
+
+  makeDraggable(win) {
+    const title = win.querySelector(".window-title");
+    let sx, sy, ox, oy, dragging = false;
+    title.addEventListener("mousedown", (e) => {
+      if (e.target.classList.contains("close") || e.target.classList.contains("min")) return;
+      dragging = true;
+      sx = e.clientX; sy = e.clientY;
+      ox = parseInt(win.style.left) || 0;
+      oy = parseInt(win.style.top) || 0;
+      document.addEventListener("mousemove", onMove);
+      document.addEventListener("mouseup", onUp);
+    });
+    function onMove(e) {
+      if (!dragging) return;
+      win.style.left = Math.max(0, ox + e.clientX - sx) + "px";
+      win.style.top  = Math.max(0, oy + e.clientY - sy) + "px";
+    }
+    function onUp() {
+      dragging = false;
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseup", onUp);
+    }
+  },
+
+  closeAll() {
+    Object.values(this.windows).forEach(w => w.classList.add("hidden"));
+  }
+};
+
+/* =====================================================================
+   GAME: SNAKE
+   ===================================================================== */
+const SnakeGame = {
+  canvas: null, ctx: null, timer: null,
+  grid: 20, cells: 20, snake: [], dir: {x:1,y:0}, food: null, score: 0,
+
+  start() {
+    const body = `
+      <div class="game-info"><span>🐍 SNAKE</span><span id="snake-score">Score: 0</span></div>
+      <canvas id="game-canvas" width="400" height="400"></canvas>
+      <div style="text-align:center;margin-top:6px;font-size:11px;color:var(--amber)">
+        ← ↑ ↓ → mover · R reiniciar
+      </div>
+    `;
+    WindowManager.open("snake", "SNAKE.EXE", body, 430, 470);
+    this.canvas = document.getElementById("game-canvas");
+    this.ctx = this.canvas.getContext("2d");
+    this.reset();
+    this.timer = setInterval(() => this.tick(), 110);
+    this._keyHandler = (e) => {
+      const map = {ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1},ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0}};
+      if (map[e.key]) {
+        const d = map[e.key];
+        if (d.x !== -this.dir.x || d.y !== -this.dir.y) this.dir = d;
+        e.preventDefault();
+      }
+      if (e.key === "r" || e.key === "R") this.reset();
+    };
+    document.addEventListener("keydown", this._keyHandler);
+  },
+
+  reset() {
+    this.snake = [{x:10,y:10},{x:9,y:10},{x:8,y:10}];
+    this.dir = {x:1,y:0};
+    this.score = 0;
+    this.food = this.randomFood();
+    const s = document.getElementById("snake-score");
+    if (s) s.textContent = "Score: 0";
+  },
+
+  randomFood() {
+    return { x: Math.floor(Math.random()*this.cells), y: Math.floor(Math.random()*this.cells) };
+  },
+
+  tick() {
+    if (!this.ctx) return;
+    const head = { x: this.snake[0].x + this.dir.x, y: this.snake[0].y + this.dir.y };
+    if (head.x < 0 || head.y < 0 || head.x >= this.cells || head.y >= this.cells ||
+        this.snake.some(s => s.x === head.x && s.y === head.y)) {
+      this.reset(); return;
+    }
+    this.snake.unshift(head);
+    if (head.x === this.food.x && head.y === this.food.y) {
+      this.score += 10;
+      const s = document.getElementById("snake-score");
+      if (s) s.textContent = "Score: " + this.score;
+      this.food = this.randomFood();
+    } else {
+      this.snake.pop();
+    }
+    this.draw();
+  },
+
+  draw() {
+    const c = this.ctx, g = this.grid, cs = this.canvas.width / this.cells;
+    c.fillStyle = "#020402"; c.fillRect(0,0,this.canvas.width,this.canvas.height);
+    // grid lines
+    c.strokeStyle = "rgba(0,255,156,.06)";
+    for (let i=0;i<=this.cells;i++){
+      c.beginPath(); c.moveTo(i*cs,0); c.lineTo(i*cs,this.canvas.height); c.stroke();
+      c.beginPath(); c.moveTo(0,i*cs); c.lineTo(this.canvas.width,i*cs); c.stroke();
+    }
+    // food
+    c.fillStyle = "#ff3b3b"; c.shadowColor = "#ff3b3b"; c.shadowBlur = 10;
+    c.fillRect(this.food.x*cs+2, this.food.y*cs+2, cs-4, cs-4);
+    // snake
+    c.fillStyle = "#00ff9c"; c.shadowColor = "#00ff9c"; c.shadowBlur = 8;
+    this.snake.forEach(s => c.fillRect(s.x*cs+2, s.y*cs+2, cs-4, cs-4));
+    c.shadowBlur = 0;
+  }
+};
+
+/* =====================================================================
+   GAME: 2048
+   ===================================================================== */
+const Game2048 = {
+  grid: [], score: 0, win: false,
+
+  start() {
+    const body = `
+      <div class="game-info"><span>🎲 2048</span><span id="g2048-score">Score: 0</span></div>
+      <div class="game-2048" id="g2048-board"></div>
+      <div style="text-align:center;margin-top:6px;font-size:11px;color:var(--amber)">
+        ← ↑ ↓ → mover · R reiniciar
+      </div>
+    `;
+    WindowManager.open("g2048", "2048.EXE", body, 300, 380);
+    this.reset();
+    this._keyHandler = (e) => {
+      const map = {ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right"};
+      if (map[e.key]) { this.move(map[e.key]); e.preventDefault(); }
+      if (e.key === "r" || e.key === "R") this.reset();
+    };
+    document.addEventListener("keydown", this._keyHandler);
+  },
+
+  reset() {
+    this.grid = Array.from({length:4}, () => Array(4).fill(0));
+    this.score = 0;
+    this.addTile(); this.addTile();
+    this.render();
+  },
+
+  addTile() {
+    const empty = [];
+    for (let r=0;r<4;r++) for (let c=0;c<4;c++) if (this.grid[r][c]===0) empty.push([r,c]);
+    if (!empty.length) return;
+    const [r,c] = empty[Math.floor(Math.random()*empty.length)];
+    this.grid[r][c] = Math.random() < 0.9 ? 2 : 4;
+  },
+
+  render() {
+    const board = document.getElementById("g2048-board");
+    if (!board) return;
+    board.innerHTML = "";
+    for (let r=0;r<4;r++) for (let c=0;c<4;c++) {
+      const v = this.grid[r][c];
+      const d = document.createElement("div");
+      d.className = "cell";
+      if (v) d.dataset.v = v;
+      d.textContent = v || "";
+      board.appendChild(d);
+    }
+    const s = document.getElementById("g2048-score");
+    if (s) s.textContent = "Score: " + this.score;
+  },
+
+  slide(row) {
+    let arr = row.filter(v => v);
+    for (let i=0;i<arr.length-1;i++) {
+      if (arr[i] === arr[i+1]) { arr[i] *= 2; this.score += arr[i]; arr.splice(i+1,1); }
+    }
+    while (arr.length < 4) arr.push(0);
+    return arr;
+  },
+
+  move(dir) {
+    const before = JSON.stringify(this.grid);
+    if (dir === "left") {
+      this.grid = this.grid.map(r => this.slide(r));
+    } else if (dir === "right") {
+      this.grid = this.grid.map(r => this.slide([...r].reverse()).reverse());
+    } else if (dir === "up") {
+      for (let c=0;c<4;c++) {
+        let col = [this.grid[0][c],this.grid[1][c],this.grid[2][c],this.grid[3][c]];
+        col = this.slide(col);
+        for (let r=0;r<4;r++) this.grid[r][c] = col[r];
+      }
+    } else if (dir === "down") {
+      for (let c=0;c<4;c++) {
+        let col = [this.grid[3][c],this.grid[2][c],this.grid[1][c],this.grid[0][c]];
+        col = this.slide(col);
+        for (let r=0;r<4;r++) this.grid[3-r][c] = col[r];
+      }
+    }
+    if (JSON.stringify(this.grid) !== before) this.addTile();
+    this.render();
+  }
+};
+
+/* =====================================================================
+   GAME: PONG
+   ===================================================================== */
+const PongGame = {
+  canvas:null, ctx:null, raf:null,
+  paddle:{x:10,y:150,w:10,h:70}, ai:{x:380,y:150,w:10,h:70},
+  ball:{x:200,y:200,dx:3,dy:2,r:6}, score:{p:0,a:0},
+  keys:{},
+
+  start() {
+    const body = `
+      <div class="game-info"><span>🏓 PONG</span><span id="pong-score">0 - 0</span></div>
+      <canvas id="pong-canvas" width="400" height="300"></canvas>
+      <div style="text-align:center;margin-top:6px;font-size:11px;color:var(--amber)">
+        W / S mover · R reiniciar
+      </div>
+    `;
+    WindowManager.open("pong", "PONG.EXE", body, 430, 370);
+    this.canvas = document.getElementById("pong-canvas");
+    this.ctx = this.canvas.getContext("2d");
+    this.keys = {};
+    this._down = (e) => { this.keys[e.key] = true; };
+    this._up   = (e) => { this.keys[e.key] = false; };
+    document.addEventListener("keydown", this._down);
+    document.addEventListener("keyup", this._up);
+    this.loop();
+  },
+
+  loop() {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    if (this.keys["w"] || this.keys["W"]) this.paddle.y -= 5;
+    if (this.keys["s"] || this.keys["S"]) this.paddle.y += 5;
+    this.paddle.y = Math.max(0, Math.min(300-this.paddle.h, this.paddle.y));
+    // AI
+    const target = this.ball.y - this.ai.h/2;
+    this.ai.y += (target - this.ai.y) * 0.08;
+    this.ai.y = Math.max(0, Math.min(300-this.ai.h, this.ai.y));
+    // Ball
+    this.ball.x += this.ball.dx; this.ball.y += this.ball.dy;
+    if (this.ball.y - this.ball.r < 0 || this.ball.y + this.ball.r > 300) this.ball.dy *= -1;
+    // Paddles
+    if (this.ball.x - this.ball.r < this.paddle.x + this.paddle.w &&
+        this.ball.y > this.paddle.y && this.ball.y < this.paddle.y + this.paddle.h) {
+      this.ball.dx *= -1; this.ball.x = this.paddle.x + this.paddle.w + this.ball.r;
+    }
+    if (this.ball.x + this.ball.r > this.ai.x &&
+        this.ball.y > this.ai.y && this.ball.y < this.ai.y + this.ai.h) {
+      this.ball.dx *= -1; this.ball.x = this.ai.x - this.ball.r;
+    }
+    if (this.ball.x < 0) { this.score.a++; this.resetBall(); }
+    if (this.ball.x > 400) { this.score.p++; this.resetBall(); }
+    // Draw
+    c.fillStyle = "#020402"; c.fillRect(0,0,400,300);
+    c.strokeStyle = "rgba(0,255,156,.2)"; c.setLineDash([5,5]);
+    c.beginPath(); c.moveTo(200,0); c.lineTo(200,300); c.stroke(); c.setLineDash([]);
+    c.fillStyle = "#00ff9c"; c.shadowColor="#00ff9c"; c.shadowBlur=8;
+    c.fillRect(this.paddle.x, this.paddle.y, this.paddle.w, this.paddle.h);
+    c.fillRect(this.ai.x, this.ai.y, this.ai.w, this.ai.h);
+    c.beginPath(); c.arc(this.ball.x, this.ball.y, this.ball.r, 0, Math.PI*2); c.fill();
+    c.shadowBlur = 0;
+    const s = document.getElementById("pong-score");
+    if (s) s.textContent = this.score.p + " - " + this.score.a;
+    this.raf = requestAnimationFrame(() => this.loop());
+  },
+
+  resetBall() {
+    this.ball = {x:200,y:150,dx:(Math.random()>0.5?3:-3),dy:(Math.random()>0.5?2:-2),r:6};
+  }
+};
+
+/* =====================================================================
+   RADIO WINDOW
+   ===================================================================== */
+const RadioUI = {
+  open() {
+    const body = `
+      <div class="cassette">
+        <div class="cassette-label">
+          <div class="title" id="radio-title">▶ LOFI STREAM</div>
+          <div id="radio-sub">streaming en vivo</div>
+        </div>
+        <div class="reel left" id="reelL"></div>
+        <div class="reel right" id="reelR"></div>
+        <div class="cassette-window">
+          <div class="tape-bar"></div>
+        </div>
+      </div>
+      <div class="radio-controls">
+        <button id="radio-play">▶ play</button>
+        <button id="radio-pause">⏸ pause</button>
+        <select id="radio-source">
+          <option value="stream">🌐 Stream lofi</option>
+          <option value="file">📁 Archivo local</option>
+        </select>
+        <input type="file" id="radio-file" accept="audio/*" style="display:none">
+        <input type="range" id="radio-vol" min="0" max="1" step="0.01" value="0.7" title="volumen">
+      </div>
+      <div style="margin-top:8px;font-size:11px;color:var(--green-dim)">
+        <div>📻 Formato múltiple: MP3, WAV, OGG, M4A, FLAC</div>
+        <div>🌐 Stream: <span id="radio-stream-name">lofi zeno</span></div>
+      </div>
+    `;
+    WindowManager.open("radio", "RADIO.CASSETTE", body, 340, 340);
+
+    const play  = document.getElementById("radio-play");
+    const pause = document.getElementById("radio-pause");
+    const src   = document.getElementById("radio-source");
+    const file  = document.getElementById("radio-file");
+    const vol   = document.getElementById("radio-vol");
+    const rL    = document.getElementById("reelL");
+    const rR    = document.getElementById("reelR");
+    const title = document.getElementById("radio-title");
+
+    const spin = (on) => { rL.classList.toggle("spin", on); rR.classList.toggle("spin", on); };
+
+    play.onclick = () => {
+      AudioEngine.playRadio();
+      spin(true);
+      title.textContent = "▶ " + (src.value === "stream" ? "LOFI STREAM" : "LOCAL FILE");
+    };
+    pause.onclick = () => {
+      AudioEngine.pauseRadio();
+      spin(false);
+      title.textContent = "⏸ " + (src.value === "stream" ? "LOFI STREAM" : "LOCAL FILE");
+    };
+    src.onchange = () => {
+      if (src.value === "file") file.style.display = "";
+      else { file.style.display = "none"; AudioEngine.getRadio().src = AudioEngine.radioStream; }
+    };
+    file.onchange = (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const url = URL.createObjectURL(f);
+      AudioEngine.getRadio().src = url;
+      document.getElementById("radio-title").textContent = "▶ " + f.name;
+    };
+    vol.oninput = () => AudioEngine.setRadioVolume(parseFloat(vol.value));
+  }
+};
+
+/* =====================================================================
+   TERMINAL — motor de comandos
+   ===================================================================== */
+const Terminal = {
+  output: null, input: null, history: [], histIdx: -1,
+
+  init() {
+    this.output = document.getElementById("output");
+    this.input  = document.getElementById("cmd");
+    this.input.addEventListener("keydown", (e) => this.onKey(e));
+  },
+
+  onKey(e) {
+    if (e.key === "Enter") {
+      const v = this.input.value.trim();
+      this.println(`guest@quantum-box:~$ ${v}`);
+      this.input.value = "";
+      if (v) this.execute(v.toLowerCase());
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (this.histIdx < this.history.length - 1) {
+        this.histIdx++;
+        this.input.value = this.history[this.history.length - 1 - this.histIdx];
+      }
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (this.histIdx > 0) {
+        this.histIdx--;
+        this.input.value = this.history[this.history.length - 1 - this.histIdx];
+      } else { this.histIdx = -1; this.input.value = ""; }
+    } else {
+      AudioEngine.keySound();
+    }
+  },
+
+  print(text, cls) {
+    const div = document.createElement("div");
+    if (cls) div.className = cls;
+    div.textContent = text;
+    this.output.appendChild(div);
+    const screen = document.getElementById("screen");
+    screen.scrollTop = screen.scrollHeight;
+  },
+  println(text, cls) { this.print(text, cls); },
+
+  execute(cmd) {
+    this.history.push(cmd);
+    this.histIdx = -1;
+    const [c, ...args] = cmd.split(" ");
+    switch (c) {
+      case "help":      this.cmdHelp(); break;
+      case "about":     this.cmdAbout(); break;
+      case "skills":    this.cmdSkills(); break;
+      case "projects":  this.cmdProjects(); break;
+      case "social":    this.cmdSocial(); break;
+      case "github":    window.open(DATA.links.github, "_blank"); this.println("→ abriendo GitHub...", "success"); break;
+      case "neofetch":  this.cmdNeofetch(); break;
+      case "radio":     RadioUI.open(); break;
+      case "gui":       this.cmdGui(); break;
+      case "sound":     this.cmdSound(); break;
+      case "play":      this.cmdPlay(args[0]); break;
+      case "clear":     this.output.innerHTML = ""; break;
+      case "whoami":    this.println(DATA.name); break;
+      case "date":      this.println(new Date().toString()); break;
+      case "echo":      this.println(args.join(" ")); break;
+      default:
+        this.println(`Comando no encontrado: ${c}. Escribe 'help'.`, "error");
+    }
+  },
+
+  cmdHelp() {
+    this.println(`Comandos disponibles:
+  help        - esta ayuda
+  about       - sobre mí
+  skills      - habilidades técnicas
+  projects    - mis proyectos de GitHub
+  social      - mis enlaces
+  github      - abre mi GitHub
+  neofetch    - info del sistema
+  radio       - abre el reproductor cassette
+  gui         - dashboard multi-ventana
+  sound       - toggle música de fondo
+  play <juego>- snake | 2048 | pong
+  whoami      - quién soy
+  date        - fecha actual
+  echo <txt>  - repite texto
+  clear       - limpia pantalla`);
+  },
+
+  cmdAbout() {
+    this.println(`> CAT BIO.TXT // ABOUT ME
+[READ-ONLY]
+${DATA.name} — ${DATA.bio}
+📍 ${DATA.location}
+
+Ingeniero enfocado en audio, herramientas dev y sistemas interactivos.
+Creador de Meow Audio, Meow Tune, Spectrogram y una colección de apps
+open-source para manipulación de audio en el navegador.
+
+📊 ${DATA.stats.contributions} en GitHub
+📦 ${DATA.stats.repos}+ repos públicos
+
+"meh…" — ${DATA.name}`);
+  },
+
+  cmdSkills() {
+    this.println("> ./SKILLS.SH // TECHNICAL PROFICIENCY");
+    this.println("");
+    DATA.skills.forEach(s => {
+      const filled = Math.round(s.pct / 10);
+      const bar = "█".repeat(filled) + "░".repeat(10 - filled);
+      this.println(`⚡ ${s.name.padEnd(22)} ${s.yrs} yrs`);
+      this.println(`   ${bar} ${s.pct}%  ${s.level}`);
+    });
+  },
+
+  cmdProjects() {
+    this.println("> ./PROJECTS.SH // GITHUB REPOS");
+    this.println("");
+    DATA.projects.forEach((p, i) => {
+      this.println(`${i+1}. ${p.name}  [${p.lang}]`);
+      this.println(`   ${p.desc}`);
+      this.println(`   ${p.url}`);
+    });
+  },
+
+  cmdSocial() {
+    this.println(`> ./SOCIAL.SH // LINKS
+🐙 GitHub:   ${DATA.links.github}
+🌳 Linktree: ${DATA.links.linktree}
+🎓 ORCID:    ${DATA.links.orcid}`);
+  },
+
+  cmdNeofetch() {
+    const ascii = `
+   ____       _           _ 
+  / ___| __ _| | ___  ___  __| |
+ | |  _ / _\` | |/ _ \\/ _ \\/ _\` |
+ | |_| | (_| | |  __/  __/ (_| |
+  \\____|\\__,_|_|\\___|\\___|\\__,_|
+`;
+    this.println(ascii, "ascii-art");
+    this.println(`guest@quantum-box
+-----------------
+OS:      ${DATA.system.os}
+Kernel:  ${DATA.system.kernel}
+Shell:   ${DATA.system.shell}
+WM:      ${DATA.system.wm}
+Editor:  ${DATA.system.editor}
+CPU:     ${DATA.system.cpu}
+Memory:  ${DATA.system.memory}
+Uptime:  ${Math.floor(performance.now()/60000)} mins`);
+  },
+
+  cmdGui() {
+    this.println("→ abriendo dashboard multi-ventana...", "success");
+    WindowManager.open("about", "ABOUT.TXT", `<pre style="font-size:12px;white-space:pre-wrap">${DATA.bio}\n\n${DATA.name}\n${DATA.location}</pre>`, 300, 200);
+    WindowManager.open("projects", "PROJECTS.MD", DATA.projects.slice(0,6).map(p =>
+      `<div style="margin-bottom:8px"><b style="color:var(--amber)">${p.name}</b><br><span style="font-size:11px;color:var(--green-dim)">${p.desc}</span><br><a class="link" href="${p.url}" target="_blank">${p.url}</a></div>`
+    ).join(""), 340, 300);
+    RadioUI.open();
+  },
+
+  cmdSound() {
+    const on = AudioEngine.toggleMusic();
+    this.println(on ? "🔊 música de fondo: ON" : "🔇 música de fondo: OFF", on ? "success" : "warn");
+  },
+
+  cmdPlay(game) {
+    if (game === "snake") { SnakeGame.start(); this.println("→ lanzando SNAKE...", "success"); }
+    else if (game === "2048") { Game2048.start(); this.println("→ lanzando 2048...", "success"); }
+    else if (game === "pong") { PongGame.start(); this.println("→ lanzando PONG...", "success"); }
+    else this.println("Juegos: snake | 2048 | pong", "warn");
+  }
+};
+
+/* =====================================================================
+   BOOT SEQUENCE
+   ===================================================================== */
+const BOOT_LINES = [
+  "QUANTUM-TUI TERMINAL INTERFACE v5.3.0 (x86_64-apple-darwin)",
+  "Initializing kernel modules...  [OK]",
+  "Loading audio subsystem...       [OK]",
+  "Mounting /dev/portfolio...       [OK]",
+  "Starting window manager...       [OK]",
+  "Welcome, guest.",
+  ""
+];
+
+function runBoot() {
+  const boot = document.getElementById("boot");
+  let i = 0;
+  const next = () => {
+    if (i >= BOOT_LINES.length) {
+      boot.classList.add("hidden");
+      document.getElementById("cmd").focus();
+      return;
+    }
+    boot.textContent += BOOT_LINES[i] + "\n";
+    i++;
+    setTimeout(next, 180);
+  };
+  next();
+}
+
+/* =====================================================================
+   STATUS BAR & CLOCK
+   ===================================================================== */
+function updateClock() {
+  const d = new Date();
+  const el = document.getElementById("clock");
+  if (el) el.textContent = d.toTimeString().slice(0,8);
+}
+setInterval(updateClock, 1000);
+
+document.querySelectorAll("#statusbar .item").forEach(el => {
+  el.addEventListener("click", () => {
+    const cmd = el.dataset.cmd;
+    if (cmd === "github") window.open(DATA.links.github, "_blank");
+    else Terminal.execute(cmd);
+  });
+});
+
+/* =====================================================================
+   INIT
+   ===================================================================== */
+window.addEventListener("load", () => {
+  Terminal.init();
+  updateClock();
+  runBoot();
+  // primer click activa el audio context (política de autoplay)
+  document.addEventListener("click", () => AudioEngine.init(), { once: true });
+});
+</script>
+</body>
+</html>
